@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-signal: var(--signal);
+  --color-live: var(--live);
+  --color-ok: var(--ok);
+  --color-fail: var(--fail);
+}
+
+:root {
+  --paper: #eef1f4;
+  --surface: #ffffff;
+  --ink: #14213d;
+  --muted: #5b6b82;
+  --line: #d5dce5;
+  --signal: #e8a317;
+  --live: #2f6feb;
+  --ok: #1f9d6b;
+  --fail: #d64545;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0e1626;
+    --surface: #152036;
+    --ink: #e6ebf2;
+    --muted: #8a9ab3;
+    --line: #26344d;
+    --signal: #f0b43a;
+    --live: #5b8ff5;
+    --ok: #35b884;
+    --fail: #ec6a6a;
+  }
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+}
+
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.live-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}
