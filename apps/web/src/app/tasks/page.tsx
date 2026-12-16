@@ -1,19 +1,31 @@
-import type { Status } from "@aos/core/client";
+import type { Task } from "@aos/core/client";
+import { Search } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { TaskRow } from "@/components/tasks";
-import { inputClass, Meta, Panel } from "@/components/ui";
+import { Button, buttonLink, inputClass, Meta, PageHeader, Panel } from "@/components/ui";
 import { getTasks } from "@/lib/data";
 
-const VIEWS: { value: string; label: string; statuses: Status[] | null }[] = [
-  { value: "", label: "All", statuses: null },
-  { value: "needs-you", label: "Needs you", statuses: ["awaiting_approval"] },
-  { value: "active", label: "Running", statuses: ["planning", "running", "checking"] },
-  { value: "queued", label: "Queued", statuses: ["queued"] },
-  { value: "done", label: "Done", statuses: ["done"] },
-  { value: "failed", label: "Failed", statuses: ["failed"] },
-  { value: "stopped", label: "Stopped", statuses: ["cancelled"] },
+const VIEWS: { value: string; label: string; match: ((t: Task) => boolean) | null }[] = [
+  // Stopped tasks are kept under their own tab, out of the way.
+  { value: "", label: "All", match: (t) => t.status !== "cancelled" },
+  {
+    value: "needs-you",
+    label: "Needs you",
+    // A plan or reply to give, or finished work to accept or reject.
+    match: (t) =>
+      t.status === "awaiting_approval" || (t.status === "done" && t.kind === "build" && !t.review),
+  },
+  {
+    value: "active",
+    label: "Running",
+    match: (t) => ["planning", "running", "checking"].includes(t.status),
+  },
+  { value: "queued", label: "Queued", match: (t) => t.status === "queued" },
+  { value: "done", label: "Done", match: (t) => t.status === "done" },
+  { value: "failed", label: "Failed", match: (t) => t.status === "failed" },
+  { value: "stopped", label: "Stopped", match: (t) => t.status === "cancelled" },
 ];
 
 type Params = Record<string, string | string[] | undefined>;
@@ -21,8 +33,16 @@ const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "
 
 export default function TasksPage({ searchParams }: PageProps<"/tasks">) {
   return (
-    <div className="space-y-8">
-      <h1 className="font-display text-4xl font-bold tracking-tight">Tasks</h1>
+    <div className="space-y-6">
+      <PageHeader
+        title="Tasks"
+        description="Everything your agents have done, are doing, or are waiting to do."
+        actions={
+          <Link href="/tasks/new" className={buttonLink("primary")}>
+            New task
+          </Link>
+        }
+      />
       <Suspense fallback={<Meta>Loading tasks…</Meta>}>
         <TaskList searchParams={searchParams} />
       </Suspense>
@@ -41,7 +61,7 @@ async function TaskList({ searchParams }: { searchParams: Promise<Params> }) {
 
   const tasks = all.filter(
     (t) =>
-      (!view?.statuses || view.statuses.includes(t.status)) &&
+      (!view?.match || view.match(t)) &&
       (!project || `${t.domain}/${t.project}` === project) &&
       (!agent || t.agent === agent) &&
       (!q || `${t.title} ${t.goal}`.toLowerCase().includes(q)),
@@ -58,11 +78,13 @@ async function TaskList({ searchParams }: { searchParams: Promise<Params> }) {
   return (
     <div className="space-y-5">
       <AutoRefresh ms={4000} />
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Filter by status">
+      <div
+        className="flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-xl border border-line bg-surface p-1"
+        role="tablist"
+        aria-label="Filter by status"
+      >
         {VIEWS.map((v) => {
-          const count = v.statuses
-            ? all.filter((t) => v.statuses?.includes(t.status)).length
-            : all.length;
+          const count = v.match ? all.filter(v.match).length : all.length;
           const active = v.value === (view?.value ?? "");
           return (
             <Link
@@ -70,9 +92,14 @@ async function TaskList({ searchParams }: { searchParams: Promise<Params> }) {
               href={href({ view: v.value })}
               role="tab"
               aria-selected={active}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${active ? "bg-ink text-paper" : "text-muted hover:bg-surface hover:text-ink"}`}
+              className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[13px] font-medium transition ${active ? "bg-raised text-ink shadow-xs" : "text-muted hover:text-ink"}`}
             >
-              {v.label} <span className="opacity-60">{count}</span>
+              {v.label}
+              <span
+                className={`tabular-nums text-xs ${v.value === "needs-you" && count > 0 ? "text-signal" : "text-faint"}`}
+              >
+                {count}
+              </span>
             </Link>
           );
         })}
@@ -80,13 +107,19 @@ async function TaskList({ searchParams }: { searchParams: Promise<Params> }) {
 
       <form className="grid gap-2 sm:grid-cols-[1fr_14rem_10rem_auto]">
         {view?.value && <input type="hidden" name="view" value={view.value} />}
-        <input
-          name="q"
-          defaultValue={one(params.q)}
-          placeholder="Search titles and goals"
-          className={inputClass}
-          aria-label="Search"
-        />
+        <span className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint"
+            aria-hidden
+          />
+          <input
+            name="q"
+            defaultValue={one(params.q)}
+            placeholder="Search titles and goals"
+            className={`${inputClass} pl-9`}
+            aria-label="Search"
+          />
+        </span>
         <select name="project" defaultValue={project} className={inputClass} aria-label="Project">
           <option value="">All projects</option>
           {projects.map((p) => (
@@ -98,16 +131,13 @@ async function TaskList({ searchParams }: { searchParams: Promise<Params> }) {
           <option value="claude">Claude</option>
           <option value="codex">Codex</option>
         </select>
-        <button
-          type="submit"
-          className="rounded-lg border border-line bg-surface px-4 text-sm font-semibold hover:border-muted"
-        >
+        <Button variant="secondary" type="submit" className="h-[38px]">
           Filter
-        </button>
+        </Button>
       </form>
 
       {tasks.length === 0 ? (
-        <Panel className="p-6 text-sm text-muted">
+        <Panel className="p-8 text-center text-[13px] text-muted">
           No tasks match.{" "}
           <Link href="/tasks" className="font-semibold text-ink underline">
             Clear filters

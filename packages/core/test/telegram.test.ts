@@ -15,6 +15,8 @@ describe("telegram commands", () => {
     });
     expect(handleCommand(store, "/list")).toBe("Nothing running or waiting.");
     store.update(t.id, { status: "awaiting_approval", plan: "the plan" });
+    expect(handleCommand(store, `/approve ${t.id}`)).toContain('no "Done when" checklist');
+    store.update(t.id, { plan: "the plan\n## Done when\n- it works" });
     expect(handleCommand(store, "/list")).toContain(`${t.id} awaiting_approval work/api: fix`);
     expect(handleCommand(store, `/status ${t.id}`)).toContain("the plan");
     expect(handleCommand(store, `/approve ${t.id}`)).toBe(`${t.id}: queued`);

@@ -2,7 +2,7 @@ import type { ScopeLayer } from "@aos/core";
 import { ALWAYS_LOADED_MAX } from "@aos/core/client";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Meta, Panel } from "@/components/ui";
+import { Meta, PageHeader, Panel } from "@/components/ui";
 import { getPreview, getProjects } from "@/lib/data";
 
 const LEVELS: Record<ScopeLayer["level"], { title: string; about: string }> = {
@@ -22,14 +22,11 @@ const LOADING: Record<ScopeLayer["loading"], { label: string; tone: string }> = 
 
 export default function ScopesPage({ searchParams }: PageProps<"/scopes">) {
   return (
-    <div className="space-y-8">
-      <div className="space-y-2">
-        <h1 className="font-display text-4xl font-bold tracking-tight">Scopes</h1>
-        <p className="max-w-[65ch] text-muted">
-          Memory, skills and tools stack from broad to narrow. For guidance the narrower layer wins;
-          for safety the stricter rule wins. Pick a project to see exactly what its agents get.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Scopes"
+        description="Memory, skills and tools stack from broad to narrow. For guidance the narrower layer wins; for safety the stricter rule wins. Pick a project to see exactly what its agents get."
+      />
       <Suspense fallback={<Meta>Loading scopes…</Meta>}>
         <ScopeView searchParams={searchParams} />
       </Suspense>
@@ -73,7 +70,7 @@ async function ScopeView({
 
       <Panel className="space-y-3 p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display text-lg font-semibold">Loaded on every turn</h2>
+          <h2 className="text-[13px] font-semibold">Loaded on every turn</h2>
           <p className={`text-sm tabular-nums ${over ? "font-semibold text-fail" : "text-muted"}`}>
             {preview.alwaysLoadedLines} of {ALWAYS_LOADED_MAX} lines
           </p>
@@ -121,7 +118,7 @@ async function ScopeView({
               <Panel className="p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <h3 className="font-display font-semibold">
+                    <h3 className="font-semibold">
                       {meta.title}{" "}
                       {showScope && (
                         <span className="font-sans text-sm font-normal text-muted">
@@ -142,7 +139,7 @@ async function ScopeView({
                     {layer.files.map((f) => (
                       <li key={f.path}>
                         <Link
-                          href={`/memory?file=${encodeURIComponent(f.path)}`}
+                          href={`/memory?file=${encodeURIComponent(f.path)}#file`}
                           className="inline-flex gap-2 rounded-md border border-line px-2 py-1 text-sm hover:border-muted"
                         >
                           {f.path.split("/").slice(-2).join("/")}
@@ -164,7 +161,7 @@ async function ScopeView({
             aria-hidden
           />
           <Panel className="p-4">
-            <h3 className="font-display font-semibold">Task</h3>
+            <h3 className="font-semibold">Task</h3>
             <p className="text-sm text-muted">
               The goal, done check, plan and progress notes for one run. Thrown away after.
             </p>
@@ -174,7 +171,7 @@ async function ScopeView({
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel className="p-5">
-          <h2 className="font-display text-lg font-semibold">Skills available</h2>
+          <h2 className="text-[13px] font-semibold">Skills available</h2>
           {preview.skills.length === 0 ? (
             <p className="mt-1 text-sm text-muted">
               No skills yet. Add a folder with a SKILL.md under any scope.
@@ -192,7 +189,7 @@ async function ScopeView({
           )}
         </Panel>
         <Panel className="p-5">
-          <h2 className="font-display text-lg font-semibold">Tools connected</h2>
+          <h2 className="text-[13px] font-semibold">Tools connected</h2>
           {preview.mcpServers.length === 0 ? (
             <p className="mt-1 text-sm text-muted">
               No tools connected. Add them on the Tools page.

@@ -13,6 +13,8 @@ export interface GroupMetrics {
   tasks: number;
   done: number;
   failed: number;
+  accepted: number;
+  rejected: number;
   costUsd: number;
   avgRounds: number;
 }
@@ -21,16 +23,24 @@ export interface Metrics {
   days: DayMetrics[];
   byAgent: GroupMetrics[];
   byProject: GroupMetrics[];
+  byAccount: GroupMetrics[];
   totals: {
     tasks: number;
+    /** The agent said it was done (and the check passed, if there was one). */
     done: number;
     failed: number;
-    /** done / (done + failed); null when nothing has finished. */
+    accepted: number;
+    rejected: number;
+    /** Done, waiting for your verdict. */
+    toReview: number;
+    /** accepted / (accepted + rejected): the work you kept. null until you review something. */
     successRate: number | null;
+    /** done / (done + failed): how often agents finish and pass their check. */
+    checkPassRate: number | null;
     costUsd: number;
     tokensIn: number;
     tokensOut: number;
-    /** Cost per successful task; null when nothing succeeded. */
+    /** Cost per accepted task; null when nothing was accepted. */
     costPerSuccess: number | null;
   };
 }
@@ -64,36 +74,47 @@ export function getMetrics(store: TaskStore, days = 30): Metrics {
 
   const group = (col: string): GroupMetrics[] =>
     q(`SELECT ${col} AS k, COUNT(*) AS n, SUM(status = 'done') AS done, SUM(status = 'failed') AS failed,
+         SUM(review = 'accepted') AS acc, SUM(review = 'rejected') AS rej,
          SUM(cost_usd) AS cost, AVG(iterations) AS rounds
        FROM tasks WHERE created_at >= ? GROUP BY k ORDER BY cost DESC, n DESC`).map((r) => ({
       key: String(r.k),
       tasks: num(r.n),
       done: num(r.done),
       failed: num(r.failed),
+      accepted: num(r.acc),
+      rejected: num(r.rej),
       costUsd: num(r.cost),
       avgRounds: num(r.rounds),
     }));
 
   const t =
     q(`SELECT COUNT(*) AS n, SUM(status = 'done') AS done, SUM(status = 'failed') AS failed,
-         SUM(cost_usd) AS cost, SUM(tokens_in) AS tin, SUM(tokens_out) AS tout
+         SUM(review = 'accepted') AS acc, SUM(review = 'rejected') AS rej,
+         SUM(status = 'done' AND review IS NULL) AS todo, SUM(cost_usd) AS cost, SUM(tokens_in) AS tin, SUM(tokens_out) AS tout
        FROM tasks WHERE created_at >= ?`)[0] ?? {};
   const done = num(t.done);
   const failed = num(t.failed);
+  const accepted = num(t.acc);
+  const rejected = num(t.rej);
   const costUsd = num(t.cost);
   return {
     days: dayList,
     byAgent: group("agent"),
     byProject: group("domain || '/' || project"),
+    byAccount: group("agent || ' · ' || COALESCE(account, 'main')"),
     totals: {
       tasks: num(t.n),
       done,
       failed,
-      successRate: done + failed > 0 ? done / (done + failed) : null,
+      accepted,
+      rejected,
+      toReview: num(t.todo),
+      successRate: accepted + rejected > 0 ? accepted / (accepted + rejected) : null,
+      checkPassRate: done + failed > 0 ? done / (done + failed) : null,
       costUsd,
       tokensIn: num(t.tin),
       tokensOut: num(t.tout),
-      costPerSuccess: done > 0 ? costUsd / done : null,
+      costPerSuccess: accepted > 0 ? costUsd / accepted : null,
     },
   };
 }

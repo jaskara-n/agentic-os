@@ -1,6 +1,8 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { git as gitOut, isRepo } from "../src/git.ts";
 import { countLines } from "../src/memory/caps.ts";
 import { addProject, initHome } from "../src/memory/init.ts";
 import { lintMemory, lintText } from "../src/memory/lint.ts";
@@ -27,22 +29,50 @@ describe("initHome / addProject", () => {
 
   it("adds a project idempotently with a valid project.yaml", () => {
     initHome();
-    const dir = addProject("work", "api", "/tmp/api", { agent: "codex", check: "npm test" });
+    const repo = join(home, "code/api");
+    const dir = addProject("work", "api", repo, { agent: "codex", check: "npm test" });
     writeFileSync(join(dir, "index.md"), "# custom\n");
     addProject("work", "api", "/elsewhere");
     expect(readFileSync(join(dir, "index.md"), "utf8")).toBe("# custom\n");
     expect(loadProject("work", "api")).toEqual({
-      repo: "/tmp/api",
+      repo,
       agent: "codex",
       check: "npm test",
+      accounts: {},
+      always: [],
+      maxAgents: 1,
+      network: [],
+      model: "opus",
+      helperModel: "sonnet",
     });
     for (const f of ["boot.md", "log.md", "decisions", "wiki", "notes"])
       expect(existsSync(join(dir, f))).toBe(true);
     expect(listProjects("work")).toEqual(["api"]);
   });
 
+  it("gives a new project folder a git repo with a first commit", () => {
+    initHome();
+    const repo = join(home, "code/new-app");
+    for (const who of ["AUTHOR", "COMMITTER"]) {
+      process.env[`GIT_${who}_NAME`] = "t";
+      process.env[`GIT_${who}_EMAIL`] = "t@t";
+    }
+    addProject("personal", "new-app", repo);
+    expect(isRepo(repo)).toBe(true);
+    expect(gitOut(repo, ["log", "--format=%s"])).toBe("Start");
+  });
+
+  it("refuses a folder with files but no git", () => {
+    initHome();
+    const repo = join(home, "code/loose");
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, "a.txt"), "a\n");
+    expect(() => addProject("personal", "loose", repo)).toThrow(/no git repo/);
+    expect(listProjects("personal")).toEqual([]);
+  });
+
   it("rejects an invalid project.yaml", () => {
-    const dir = addProject("work", "api", "/tmp/api");
+    const dir = addProject("work", "api", join(tmpdir(), `aos-no-repo-${process.pid}`));
     writeFileSync(join(dir, "project.yaml"), "agent: gemini\n");
     expect(() => loadProject("work", "api")).toThrow(/Invalid/);
   });
@@ -77,7 +107,7 @@ describe("lint", () => {
 
   it("checks the always-loaded total per project", () => {
     initHome();
-    const dir = addProject("work", "api", "/tmp/api");
+    const dir = addProject("work", "api", join(tmpdir(), `aos-no-repo-${process.pid}`));
     writeFileSync(join(home, "core/core.md"), "x\n".repeat(40));
     writeFileSync(join(home, "core/you.md"), "x\n".repeat(50));
     writeFileSync(join(home, "domains/work/domain.md"), "x\n".repeat(30));
@@ -88,5 +118,24 @@ describe("lint", () => {
         message: "always-loaded total 210 lines (max 200)",
       },
     ]);
+  });
+});
+
+describe("memory file access", () => {
+  it("only reads and writes memory documents", async () => {
+    tempHome();
+    const { readMemoryFile, writeMemoryFile } = await import("../src/memory/files.ts");
+    writeMemoryFile("core/you.md", "hi");
+    expect(readMemoryFile("core/you.md")).toBe("hi");
+    for (const bad of [
+      "../x.md",
+      "aos.db",
+      "core/.git/config",
+      "core/.git/hooks/pre-commit.md",
+      "domains/work/mcp.json",
+      "core/run.sh",
+    ]) {
+      expect(() => writeMemoryFile(bad, "x")).toThrow(/Not an editable memory file/);
+    }
   });
 });

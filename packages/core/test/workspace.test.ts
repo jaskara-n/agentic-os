@@ -41,6 +41,8 @@ describe("workspace", () => {
     expect(diffState(wt.dir).hash).not.toBe(changed.hash);
 
     expect(touchedTestFiles(wt.dir)).toEqual([]);
+    writeFileSync(join(wt.dir, "test/a.test.ts"), "t\nmore tests\n");
+    expect(touchedTestFiles(wt.dir)).toEqual([]);
     writeFileSync(join(wt.dir, "test/a.test.ts"), "weakened\n");
     rmSync(join(wt.dir, "src/b.spec.js"));
     writeFileSync(join(wt.dir, "test/new.test.ts"), "added is fine\n");

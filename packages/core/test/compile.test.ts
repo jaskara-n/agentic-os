@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   codexConfigWithMemoriesOff,
   codexTopLevel,
-  compileDomain,
+  compileAccount,
   compileWorktree,
 } from "../src/compile.ts";
 import { addProject, initHome } from "../src/memory/init.ts";
@@ -18,33 +18,34 @@ beforeEach(() => {
   initHome();
 });
 
-describe("compileDomain", () => {
-  it("writes instructions and memory-off config for both agents", () => {
-    compileDomain("work");
-    const claudeDir = paths.agentConfig("work", "claude");
-    const codexDir = paths.agentConfig("work", "codex");
-    const md = readFileSync(join(claudeDir, "CLAUDE.md"), "utf8");
-    expect(md).toContain("<!-- source: core/core.md -->");
-    expect(md).toContain("<!-- source: core/you.md -->");
-    expect(md).toContain("<!-- source: domains/work/domain.md -->");
-    expect(md).toContain("Never push to main");
-    expect(readFileSync(join(codexDir, "AGENTS.md"), "utf8")).toBe(md);
+describe("compileAccount", () => {
+  it("writes memory-off, sandboxed, no-attribution config for each agent's login", () => {
+    compileAccount("claude", "main");
+    compileAccount("codex", "team");
+    const claudeDir = paths.account("claude", "main");
     expect(JSON.parse(readFileSync(join(claudeDir, "settings.json"), "utf8"))).toEqual({
       autoMemoryEnabled: false,
       cleanupPeriodDays: 365,
-      sandbox: { enabled: true, failIfUnavailable: true },
+      sandbox: {
+        enabled: true,
+        failIfUnavailable: true,
+        autoAllowBashIfSandboxed: true,
+        allowUnsandboxedCommands: false,
+        network: { allowLocalBinding: true },
+      },
       attribution: { commit: "", pr: "" },
     });
-    expect(readFileSync(join(codexDir, "config.toml"), "utf8")).toBe(
+    expect(existsSync(join(claudeDir, "CLAUDE.md"))).toBe(false);
+    expect(readFileSync(join(paths.account("codex", "team"), "config.toml"), "utf8")).toBe(
       'commit_attribution = ""\n\n[features]\nmemories = false\n',
     );
   });
 
   it("keeps other settings when recompiling", () => {
-    compileDomain("work");
-    const file = join(paths.agentConfig("work", "claude"), "settings.json");
+    compileAccount("claude", "main");
+    const file = join(paths.account("claude", "main"), "settings.json");
     writeFileSync(file, JSON.stringify({ theme: "dark", autoMemoryEnabled: true }));
-    compileDomain("work");
+    compileAccount("claude", "main");
     expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
       theme: "dark",
       autoMemoryEnabled: false,

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildClaudeArgs, buildClaudeEnv, parseClaudeLine } from "../src/runners/claude.ts";
-import { buildCodexArgs, buildCodexEnv, parseCodexLine } from "../src/runners/codex.ts";
+import {
+  buildCodexArgs,
+  buildCodexEnv,
+  codexMcpProfile,
+  parseCodexLine,
+} from "../src/runners/codex.ts";
 import { emptyResult } from "../src/runners/types.ts";
 
 const env = {
@@ -44,12 +49,12 @@ describe("claude runner", () => {
     expect(buildClaudeArgs("go", false, null)).not.toContain("--mcp-config");
   });
 
-  it("scrubs API keys and sets the domain config dir", () => {
-    const out = buildClaudeEnv("work", env);
+  it("scrubs API keys and uses the account's config dir", () => {
+    const out = buildClaudeEnv("main", env);
     expect(out.ANTHROPIC_API_KEY).toBeUndefined();
     expect(out.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
     expect(out.PATH).toBe("/bin");
-    expect(out.CLAUDE_CONFIG_DIR).toMatch(/config\/work\/claude$/);
+    expect(out.CLAUDE_CONFIG_DIR).toMatch(/accounts\/claude\/main$/);
   });
 
   it("parses stream-json", () => {
@@ -62,14 +67,33 @@ describe("claude runner", () => {
       '{"type":"result","subtype":"success","is_error":false,"result":"Fixed it.","total_cost_usd":0.123,"usage":{"input_tokens":10,"cache_read_input_tokens":100,"cache_creation_input_tokens":5,"output_tokens":42}}',
     ];
     for (const line of lines) parseClaudeLine(line, result, onEvent);
-    expect(events).toEqual(["agent:Looking at the code", "agent:tool: Edit"]);
+    expect(events).toEqual(["agent:Looking at\n the code", "agent:tool: Edit"]);
     expect(result).toEqual({
       ok: true,
       summary: "Fixed it.",
       costUsd: 0.123,
       tokensIn: 115,
       tokensOut: 42,
+      sessionId: "s",
     });
+  });
+
+  it("labels a subagent's activity with its name", () => {
+    const result = emptyResult();
+    const { events, onEvent } = collect();
+    const helpers = new Map<string, string>();
+    const lines = [
+      '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"t1","name":"Agent","input":{"description":"Review the diff","subagent_type":"code-reviewer"}}]}}',
+      '{"type":"assistant","parent_tool_use_id":"t1","message":{"content":[{"type":"text","text":"Found one bug"},{"type":"tool_use","id":"t2","name":"Read","input":{}}]}}',
+      '{"type":"assistant","parent_tool_use_id":"unknown","message":{"content":[{"type":"text","text":"hi"}]}}',
+    ];
+    for (const line of lines) parseClaudeLine(line, result, onEvent, helpers);
+    expect(events).toEqual([
+      "agent:started helper: Review the diff",
+      "agent:[Review the diff] Found one bug",
+      "agent:[Review the diff] tool: Read",
+      "agent:[helper] hi",
+    ]);
   });
 
   it("marks error results as not ok", () => {
@@ -96,19 +120,20 @@ describe("codex runner", () => {
       "go",
     ]);
     expect(buildCodexArgs("go", "/wt", true)).toContain("read-only");
+    expect(buildCodexArgs("go", "/wt", false, "aos-t1").slice(4, 6)).toEqual(["-p", "aos-t1"]);
     expect(
-      buildCodexArgs("go", "/wt", false, {
+      codexMcpProfile({
         "my-db": { command: "db", args: ["a b"], env: { K: 'v"1' } },
         docs: { type: "http", url: "https://x.dev/mcp", headers: { A: "b" } },
         old: { type: "sse", url: "https://x.dev/sse" },
-      }).slice(4, 6),
-    ).toEqual([
-      "-c",
-      'mcp_servers={"my-db" = {"command" = "db", "args" = ["a b"], "env" = {"K" = "v\\"1"}}, "docs" = {"url" = "https://x.dev/mcp", "http_headers" = {"A" = "b"}}}',
-    ]);
-    const out = buildCodexEnv("personal", env);
+      }),
+    ).toBe(
+      'mcp_servers = {"my-db" = {"command" = "db", "args" = ["a b"], "env" = {"K" = "v\\"1"}}, "docs" = {"url" = "https://x.dev/mcp", "http_headers" = {"A" = "b"}}}\n',
+    );
+    expect(codexMcpProfile({ old: { type: "sse", url: "https://x.dev/sse" } })).toBeNull();
+    const out = buildCodexEnv("team", env);
     expect(out.OPENAI_API_KEY).toBeUndefined();
-    expect(out.CODEX_HOME).toMatch(/config\/personal\/codex$/);
+    expect(out.CODEX_HOME).toMatch(/accounts\/codex\/team$/);
   });
 
   it("parses JSONL and ignores unknown events", () => {
@@ -138,5 +163,31 @@ describe("codex runner", () => {
     const result = emptyResult();
     parseCodexLine('{"type":"turn.failed","error":{"message":"rate limited"}}', result, () => {});
     expect(result).toMatchObject({ ok: false, summary: "rate limited" });
+  });
+});
+
+describe("outside input", () => {
+  it("flags web and MCP tool use for both agents", () => {
+    const { onEvent } = collect();
+    const claude = emptyResult();
+    parseClaudeLine(
+      '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read"}]}}',
+      claude,
+      onEvent,
+    );
+    expect(claude.externalInput).toBeUndefined();
+    parseClaudeLine(
+      '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__notion__fetch"}]}}',
+      claude,
+      onEvent,
+    );
+    expect(claude.externalInput).toBe(true);
+    const codex = emptyResult();
+    parseCodexLine(
+      '{"type":"item.started","item":{"type":"web_search","query":"x"}}',
+      codex,
+      onEvent,
+    );
+    expect(codex.externalInput).toBe(true);
   });
 });

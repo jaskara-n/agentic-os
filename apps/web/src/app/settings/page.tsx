@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { Meta, Panel } from "@/components/ui";
+import { Meta, PageHeader, Panel } from "@/components/ui";
 import { getStatus } from "@/lib/data";
 import { ago } from "@/lib/format";
 
 export default function SettingsPage() {
   return (
-    <div className="space-y-8">
-      <h1 className="font-display text-4xl font-bold tracking-tight">Settings</h1>
+    <div className="space-y-6">
+      <PageHeader title="Settings" />
       <Suspense fallback={<Meta>Loading settings…</Meta>}>
         <Settings />
       </Suspense>
@@ -53,19 +53,23 @@ async function Settings() {
       </Section>
 
       <Section
-        title="Agent logins"
-        about="Each area has its own login per agent, so work and personal never share accounts or history. Agents use your subscription login."
+        title="Agent accounts"
+        about="Each login has its own history and settings. Pick which one runs per task, or set defaults in area.yaml or project.yaml (narrowest wins). Agents use your subscription, never an API key."
       >
         <ul className="divide-y divide-line">
           {s.logins.map((l) => (
             <li
-              key={`${l.domain}-${l.agent}`}
+              key={`${l.agent}-${l.account}`}
               className="flex flex-wrap items-center gap-3 py-2.5 text-sm"
             >
               <Dot ok={l.loggedIn} />
               <span className="font-medium">
-                {l.agent === "claude" ? "Claude" : "Codex"}, {l.domain}
+                {l.agent === "claude" ? "Claude" : "Codex"}: {l.account}
               </span>
+              {l.email && <span className="text-muted">{l.email}</span>}
+              {l.usedBy.length > 0 && (
+                <span className="text-muted">used by {l.usedBy.join(", ")}</span>
+              )}
               <span className="ml-auto">
                 {l.loggedIn ? (
                   <span className="text-muted">Signed in</span>
@@ -131,7 +135,7 @@ function Section({
   return (
     <Panel className="grid gap-4 p-5 md:grid-cols-[16rem_1fr]">
       <div>
-        <h2 className="font-display text-lg font-semibold">{title}</h2>
+        <h2 className="text-[13px] font-semibold">{title}</h2>
         <p className="text-sm text-muted">{about}</p>
       </div>
       <div className="min-w-0">{children}</div>

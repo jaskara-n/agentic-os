@@ -1,17 +1,15 @@
 import { Suspense } from "react";
-import { Meta, Panel } from "@/components/ui";
-import { getProjects } from "@/lib/data";
+import { Meta, PageHeader, Panel } from "@/components/ui";
+import { getAccounts, getProjects } from "@/lib/data";
 import { NewTaskForm } from "./form";
 
 export default function NewTaskPage({ searchParams }: PageProps<"/tasks/new">) {
   return (
     <div className="mx-auto max-w-2xl space-y-8">
-      <div className="space-y-2">
-        <h1 className="font-display text-4xl font-bold tracking-tight">New task</h1>
-        <p className="text-muted">
-          Say what you want done. The agent gets this plus the project memory.
-        </p>
-      </div>
+      <PageHeader
+        title="New task"
+        description="Say what you want done. The agent gets this plus the project memory."
+      />
       <Suspense fallback={<Meta>Loading projects…</Meta>}>
         <Projects searchParams={searchParams} />
       </Suspense>
@@ -24,8 +22,8 @@ async function Projects({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { project } = await searchParams;
-  const projects = await getProjects();
+  const { project, kind } = await searchParams;
+  const [projects, accounts] = await Promise.all([getProjects(), getAccounts()]);
   if (projects.length === 0) {
     return (
       <Panel className="space-y-2 p-6">
@@ -43,7 +41,9 @@ async function Projects({
   return (
     <NewTaskForm
       projects={projects}
+      accounts={accounts}
       initialProject={typeof project === "string" ? project : undefined}
+      initialKind={kind === "chat" || kind === "interview" || kind === "design" ? kind : undefined}
     />
   );
 }

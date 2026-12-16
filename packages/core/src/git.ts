@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** Run git in `cwd` and return trimmed stdout. Throws on non-zero exit. */
@@ -13,7 +13,8 @@ export function git(cwd: string, args: string[]): string {
 
 export function isRepo(dir: string): boolean {
   try {
-    return git(dir, ["rev-parse", "--show-toplevel"]) === resolve(dir);
+    // Real paths on both sides: macOS reports /var as /private/var, for one.
+    return realpathSync(git(dir, ["rev-parse", "--show-toplevel"])) === realpathSync(resolve(dir));
   } catch {
     return false;
   }

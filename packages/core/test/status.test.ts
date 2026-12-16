@@ -65,13 +65,13 @@ describe("workers", () => {
 });
 
 describe("systemStatus", () => {
-  it("reports home, logins per domain and agent, telegram and memory issues", () => {
-    const claudeDir = paths.agentConfig("work", "claude");
-    mkdirSync(claudeDir, { recursive: true });
-    writeFileSync(join(claudeDir, ".claude.json"), JSON.stringify({ oauthAccount: { id: 1 } }));
-    const codexDir = paths.agentConfig("personal", "codex");
-    mkdirSync(codexDir, { recursive: true });
-    writeFileSync(join(codexDir, "auth.json"), "{}");
+  it("reports home, logins in use, telegram and memory issues", () => {
+    addProject("work", "api", tempRepo());
+    addProject("personal", "blog", tempRepo(), { agent: "codex" });
+    writeFileSync(join(paths.domain("work"), "area.yaml"), "accounts: { claude: team }\n");
+    const teamDir = paths.account("claude", "team");
+    mkdirSync(teamDir, { recursive: true });
+    writeFileSync(join(teamDir, ".claude.json"), JSON.stringify({ oauthAccount: { id: 1 } }));
     writeFileSync(join(home, "core/core.md"), "x\n".repeat(41));
     vi.stubEnv("AOS_TELEGRAM_TOKEN", "t");
     vi.stubEnv("AOS_TELEGRAM_CHAT_ID", "1");
@@ -80,15 +80,12 @@ describe("systemStatus", () => {
     const status = systemStatus(store);
     expect(status.home).toBe(home);
     expect(status.workers.map((w) => w.id)).toEqual(["w1"]);
-    expect(status.logins.map((l) => `${l.domain}/${l.agent}:${l.loggedIn}`)).toEqual([
-      "personal/claude:false",
-      "personal/codex:true",
-      "work/claude:true",
-      "work/codex:false",
-    ]);
-    expect(status.logins[2]).toMatchObject({
-      configDir: claudeDir,
-      loginCommand: "npm run aos -- login work claude",
+    expect(
+      status.logins.map((l) => `${l.agent}/${l.account}:${l.loggedIn}:${l.usedBy.join("+")}`),
+    ).toEqual(["claude/team:true:api+work area", "codex/main:false:blog"]);
+    expect(status.logins[1]).toMatchObject({
+      configDir: paths.account("codex", "main"),
+      loginCommand: "npm run aos -- login codex",
     });
     expect(status.telegram.configured).toBe(true);
     expect(status.memoryIssues).toBe(1);

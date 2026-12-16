@@ -3,7 +3,15 @@ import type { Agent } from "./tasks/types.ts";
 
 export { previewContext } from "./scope.ts";
 export { evalHistory, systemStatus } from "./status.ts";
-export { listMcpServers, listSkills, removeMcpServer, saveMcpServer } from "./tools.ts";
+export {
+  createSkill,
+  listMcpServers,
+  listSkills,
+  removeMcpServer,
+  removeSkill,
+  SKILL_NAME,
+  saveMcpServer,
+} from "./tools.ts";
 
 /** A scope in the memory hierarchy: "core", "<domain>" or "<domain>/<project>". */
 export type Scope = string;
@@ -34,12 +42,17 @@ export interface WorkerInfo {
 }
 
 export interface LoginInfo {
-  domain: string;
   agent: Agent;
+  /** Login name, e.g. "main" or "team". */
+  account: string;
   configDir: string;
   loggedIn: boolean;
-  /** Command to run to log in, e.g. "npm run aos -- login work claude". */
+  /** Email the login is signed in with, when known. */
+  email?: string;
+  /** Command to run to log in, e.g. "npm run aos -- login claude team". */
   loginCommand: string;
+  /** Projects and areas that use this login. */
+  usedBy: string[];
 }
 
 export interface SystemStatus {

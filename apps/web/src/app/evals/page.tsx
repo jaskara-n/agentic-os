@@ -1,19 +1,15 @@
 import { Suspense } from "react";
-import { Meta, Panel } from "@/components/ui";
+import { Meta, PageHeader, Panel } from "@/components/ui";
 import { getEvals } from "@/lib/data";
 import { ago, usd } from "@/lib/format";
 
 export default function EvalsPage() {
   return (
-    <div className="space-y-8">
-      <div className="space-y-2">
-        <h1 className="font-display text-4xl font-bold tracking-tight">Evals</h1>
-        <p className="max-w-[65ch] text-muted">
-          Real tasks with a fixed check, each run several times. A test only counts as passing when
-          every run passes. Re-run them after changing memory, skills, agents or when a new model
-          comes out.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Evals"
+        description="Real tasks with a fixed check, each run several times. A test only counts as passing when every run passes. Re-run them after changing memory, skills, agents or when a new model comes out."
+      />
       <Suspense fallback={<Meta>Loading evals…</Meta>}>
         <Evals />
       </Suspense>
@@ -30,7 +26,7 @@ async function Evals() {
     <div className="space-y-10">
       <section className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display text-xl font-semibold">Test tasks</h2>
+          <h2 className="text-[15px] font-semibold">Test tasks</h2>
           <p className="text-sm text-muted">
             Run all with{" "}
             <code className="rounded bg-surface px-1.5 py-0.5">npm run aos -- eval</code> (stop the
@@ -83,7 +79,7 @@ async function Evals() {
 
       {history.length > 0 && (
         <section className="space-y-3">
-          <h2 className="font-display text-xl font-semibold">History</h2>
+          <h2 className="text-[15px] font-semibold">History</h2>
           <Panel className="overflow-x-auto p-5">
             <table className="w-full text-sm">
               <thead className="text-left text-muted">

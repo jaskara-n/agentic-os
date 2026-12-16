@@ -1,9 +1,12 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { stringify } from "yaml";
 import { git, isRepo } from "../git.ts";
 import { paths } from "../paths.ts";
 import type { Agent } from "../tasks/types.ts";
+import { POLICY_FILE, POLICY_YAML } from "./policy.ts";
+import { GUIDE_FILE, GUIDE_MD } from "./proposals.ts";
 
 const DOMAINS = ["work", "personal"];
 
@@ -85,12 +88,41 @@ export function initHome(): void {
   mkdirSync(core, { recursive: true });
   writeIfMissing(join(core, "you.md"), YOU_MD);
   writeIfMissing(join(core, "core.md"), CORE_MD);
+  writeIfMissing(join(core, GUIDE_FILE), GUIDE_MD);
+  writeIfMissing(join(core, POLICY_FILE), POLICY_YAML);
   ensureRepo(core);
   for (const domain of DOMAINS) {
     const dir = paths.domain(domain);
     mkdirSync(join(dir, "projects"), { recursive: true });
     writeIfMissing(join(dir, "domain.md"), domainMd(domain));
     ensureRepo(dir);
+  }
+}
+
+/** Expand a leading `~` and make the path absolute. */
+export function expandPath(path: string): string {
+  return resolve(path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path);
+}
+
+/**
+ * Make `repo` ready for tasks, which branch off its HEAD: create the folder if missing, and give a
+ * new or empty folder a git repo with an empty first commit. Never touches a folder that already
+ * has files but no git: those files would be left out of every task, so the person decides.
+ */
+export function prepareRepo(repo: string): void {
+  if (!existsSync(repo)) mkdirSync(repo, { recursive: true });
+  if (!isRepo(repo)) {
+    if (readdirSync(repo).length > 0) {
+      throw new Error(
+        `${repo} has files but no git repo. Run "git init" and commit them there first, then add the project.`,
+      );
+    }
+    git(repo, ["init", "-q"]);
+  }
+  try {
+    git(repo, ["rev-parse", "--verify", "-q", "HEAD"]);
+  } catch {
+    git(repo, ["commit", "-q", "--allow-empty", "--no-verify", "-m", "Start"]);
   }
 }
 
@@ -104,11 +136,14 @@ export function addProject(
   if (!/^[\w.-]+$/.test(domain) || !/^[\w.-]+$/.test(name)) {
     throw new Error("Domain and project names may only contain letters, digits, '.', '_' and '-'");
   }
+  const repo = expandPath(repoPath);
   const domainDir = paths.domain(domain);
   const dir = paths.project(domain, name);
+  // An existing project keeps its project.yaml, so its repo is left alone too.
+  if (!existsSync(join(dir, "project.yaml"))) prepareRepo(repo);
   for (const sub of ["decisions", "wiki", "notes"]) mkdirSync(join(dir, sub), { recursive: true });
   const config = {
-    repo: resolve(repoPath),
+    repo,
     agent: opts.agent ?? "claude",
     check: opts.check ?? null,
   };

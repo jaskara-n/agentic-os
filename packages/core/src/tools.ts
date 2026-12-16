@@ -1,7 +1,16 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 import { z } from "zod";
+import { commitMemory } from "./memory/files.ts";
 import { listDomains, listProjects } from "./memory/project.ts";
 import { aosHome, paths } from "./paths.ts";
 import type { McpServerInfo, Scope, SkillInfo } from "./system.ts";
@@ -96,6 +105,48 @@ export function inheritedSkills(domain: string, project: string): SkillInfo[] {
     byFolder.set(folder, skill);
   }
   return [...byFolder.values()];
+}
+
+/** Skill folder names: lowercase letters, digits and dashes (what Claude and Codex accept). */
+export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+function skillDir(scope: Scope, name: string): string {
+  if (!SKILL_NAME.test(name)) {
+    throw new Error("Skill names use lowercase letters, digits and dashes, e.g. release-notes");
+  }
+  return join(scopeDir(scope), "skills", name);
+}
+
+/** Create skills/<name>/SKILL.md in a scope and commit it. Refuses to overwrite an existing skill. */
+export function createSkill(
+  scope: Scope,
+  name: string,
+  description: string,
+  instructions: string,
+): string {
+  const dir = skillDir(scope, name);
+  if (!statSync(scopeDir(scope), { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`Unknown scope: ${scope}`);
+  }
+  if (existsSync(dir)) throw new Error(`A skill called "${name}" already exists in ${scope}`);
+  const summary = description.replace(/\s+/g, " ").trim();
+  if (!summary) throw new Error("Say when agents should use the skill");
+  const file = join(dir, "SKILL.md");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    file,
+    `---\n${stringify({ name, description: summary.slice(0, 1024) }).trim()}\n---\n\n${instructions.trim()}\n`,
+  );
+  commitMemory(file, `skill: add ${name}`);
+  return relative(aosHome(), file);
+}
+
+/** Delete a skill folder (SKILL.md and any files next to it) and commit the removal. */
+export function removeSkill(scope: Scope, name: string): void {
+  const dir = skillDir(scope, name);
+  if (!existsSync(join(dir, "SKILL.md"))) throw new Error(`No skill "${name}" in ${scope}`);
+  rmSync(dir, { recursive: true, force: true });
+  commitMemory(dir, `skill: remove ${name}`);
 }
 
 const StringMap = z.record(z.string(), z.string());

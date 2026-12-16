@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { buildPrompt, PLAN_TEMPLATE, runTask } from "../src/engine.ts";
@@ -172,7 +172,7 @@ describe("runTask", () => {
     const readOnly: boolean[] = [];
     const { runners, prompts } = fakeRunner((opts, n) => {
       readOnly.push(opts.readOnly ?? false);
-      if (n === 1) return { summary: "## Goal (1 line)\nfix" };
+      if (n === 1) return { summary: "## Goal (1 line)\nfix\n## Done when\n- page shows it" };
       touch(opts, n);
       return {};
     });
@@ -180,7 +180,7 @@ describe("runTask", () => {
     const planned = await runTask(store, task, runners, notify, fast);
     expect(planned).toMatchObject({
       status: "awaiting_approval",
-      plan: "## Goal (1 line)\nfix",
+      plan: "## Goal (1 line)\nfix\n## Done when\n- page shows it",
       iterations: 0,
     });
     expect(prompts[0]).toContain(PLAN_TEMPLATE);
@@ -193,6 +193,7 @@ describe("runTask", () => {
     expect(done.status).toBe("done");
     expect(readOnly).toEqual([true, false]);
     expect(prompts[1]).toContain("# Approved plan\n\n## Goal (1 line)\nfix");
+    expect(prompts[1]).toContain("# Done when\n\n- page shows it");
   });
 
   it("warns when existing test files are changed", async () => {
@@ -214,6 +215,43 @@ describe("runTask", () => {
   });
 });
 
+describe("proof", () => {
+  it("keeps the proof, and without a check asks again until there is one", async () => {
+    const { runners, prompts } = fakeRunner((opts, n) => {
+      touch(opts, n);
+      if (n === 2) writeFileSync(join(opts.cwd, ".task/verify.md"), "- [x] it works: ran it");
+      return {};
+    });
+    const done = await runTask(
+      store,
+      claimed({ mode: "loop", maxIterations: 3 }),
+      runners,
+      notify,
+      fast,
+    );
+    expect(done).toMatchObject({ status: "done", iterations: 2, proof: "- [x] it works: ran it" });
+    expect(prompts[1]).toContain("You didn't write .task/verify.md");
+  });
+
+  it("gives the agent its own app port and the headless browser when asked", async () => {
+    const seen: RunOptions[] = [];
+    let mcp = "";
+    const { runners, prompts } = fakeRunner((opts, n) => {
+      seen.push(opts);
+      mcp = readFileSync(String(opts.mcpConfig), "utf8");
+      touch(opts, n);
+      return {};
+    });
+    await runTask(store, claimed({ browser: "headless" }), runners, notify, fast);
+    const port = seen[0]?.env?.PORT;
+    expect(Number(port)).toBeGreaterThan(0);
+    expect(prompts[0]).toContain(`http://localhost:${port}`);
+    expect(mcp).toContain("aos-browser");
+    expect(mcp).toContain(`http://localhost:${port}`);
+    expect(seen[0]?.chrome).toBe(false);
+  });
+});
+
 describe("buildPrompt", () => {
   it("puts stable context first and asks for progress notes", () => {
     const prompt = buildPrompt({
@@ -221,7 +259,9 @@ describe("buildPrompt", () => {
       context: "CTX",
     });
     expect(prompt.indexOf("CTX")).toBeLessThan(prompt.indexOf("# Task"));
-    expect(prompt).toContain("`npm test` exits 0");
+    expect(prompt).toContain("`npm test` must exit 0");
+    expect(prompt).toContain(".task/verify.md");
+    expect(prompt).not.toContain("Check it in a browser");
     expect(prompt).toContain(".task/progress.md");
   });
 });

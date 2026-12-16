@@ -1,14 +1,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { compileDomain, compileWorktree } from "../src/compile.ts";
+import { compileWorktree } from "../src/compile.ts";
 import { addProject, initHome } from "../src/memory/init.ts";
-import { paths } from "../src/paths.ts";
 import {
+  createSkill,
   listMcpServers,
   listSkills,
   previewContext,
   removeMcpServer,
+  removeSkill,
   saveMcpServer,
 } from "../src/system.ts";
 import { tempHome, tempRepo } from "./helpers.ts";
@@ -134,13 +135,30 @@ describe("previewContext", () => {
     expect(preview.skills.map((s) => s.name)).toEqual(["research"]);
     expect(preview.mcpServers.map((s) => s.name)).toEqual(["github"]);
 
-    compileDomain("work");
     compileWorktree({ domain: "work", project: "api" }, repo);
-    const compiled =
-      readFileSync(join(paths.agentConfig("work", "claude"), "CLAUDE.md"), "utf8") +
-      readFileSync(join(repo, "AGENTS.md"), "utf8");
+    const compiled = readFileSync(join(repo, "AGENTS.md"), "utf8");
     expect(preview.alwaysLoadedText).toBe(compiled);
     expect(preview.alwaysLoadedText).toContain("glossary.md");
     expect(preview.alwaysLoadedLines).toBe(compiled.trimEnd().split("\n").length);
+  });
+});
+
+describe("skills from the dashboard", () => {
+  it("creates, lists and removes a skill, committing each change", () => {
+    const rel = createSkill(
+      "core",
+      "release-notes",
+      "Write release notes: use for changelogs",
+      "1. Read git log",
+    );
+    expect(readFileSync(join(home, rel), "utf8")).toContain("1. Read git log");
+    expect(listSkills().find((s) => s.name === "release-notes")?.description).toBe(
+      "Write release notes: use for changelogs",
+    );
+    expect(() => createSkill("core", "release-notes", "x", "y")).toThrow("already exists");
+    expect(() => createSkill("core", "Bad Name", "x", "y")).toThrow("lowercase");
+    removeSkill("core", "release-notes");
+    expect(listSkills().map((s) => s.name)).not.toContain("release-notes");
+    expect(() => removeSkill("core", "release-notes")).toThrow("No skill");
   });
 });

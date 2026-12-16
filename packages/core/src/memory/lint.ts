@@ -10,7 +10,7 @@ export interface LintIssue {
 }
 
 /** Invisible or direction-changing characters that can hide instructions from a human reviewer. */
-const HIDDEN = /[­᠎​-‏‪-‮⁠-⁤⁦-⁩﻿\u{E0000}-\u{E007F}]/u;
+export const HIDDEN = /[­᠎​-‏‪-‮⁠-⁤⁦-⁩﻿\u{E0000}-\u{E007F}]/u;
 
 export function lintText(path: string, text: string): LintIssue[] {
   const issues: LintIssue[] = [];
